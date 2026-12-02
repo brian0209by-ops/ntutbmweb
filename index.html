@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#163f3b">
+  <meta name="description" content="北科大經管系113、114入學年度學分核對表。勾選通過的科目，即時計算各類學分與尚缺必修，資料僅存在自己的瀏覽器。">
+  <title>經管學分核對｜北科大</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<a class="skip" href="#course-section">跳至課程核取表</a>
+<header class="site-header"><div class="shell header-inner">
+  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">✓</span><span>經管學分核對<small>NTUT · BUSINESS MANAGEMENT</small></span></a>
+  <div class="header-actions"><span class="local-badge"><i aria-hidden="true"></i> 紀錄存在此裝置</span><a href="https://github.com/brian0209by-ops/ntutbmweb" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+</div></header>
+<main class="shell">
+  <section class="intro" aria-labelledby="page-title">
+    <div><p class="eyebrow">北科大 · 四技日間部 · 經營管理系</p><h1 id="page-title">每一門通過，<br>都離畢業更近一步。</h1><p class="intro-copy">勾選已通過的課程，看看學分走到哪裡，還差哪些項目。</p></div>
+    <div class="cohort-card"><label for="cohort">入學學年度<span>選擇你的適用課程標準</span></label><div class="select-wrap"><select id="cohort"><option value="113">113 學年度入學</option><option value="114">114 學年度入學</option></select></div><p>依入學年度核對，與修課年度無關。<br>兩個年度的紀錄分開保存。</p></div>
+  </section>
+  <div id="fatal" class="notice danger" hidden role="alert"></div>
+  <div id="loading" class="notice">正在載入官方課程清單…</div>
+  <div id="application" hidden>
+    <section class="overview" aria-label="學分總進度">
+      <div class="overall"><div><p class="eyebrow">畢業學分進度</p><div class="total-number"><strong id="total">0</strong><span>/ 132 <small>學分</small></span></div><p id="overall-label">從第一門課開始，建立你的修課紀錄。</p></div><div class="ring" id="ring"><span><strong id="percentage">0%</strong><small>類別完成率</small></span></div><div class="overall-bottom"><span id="passed-count">已勾選 0 門課程</span><span id="remaining-total">尚缺 132 學分</span></div></div>
+      <div id="category-cards" class="category-cards"></div>
+    </section>
+    <section class="workspace" aria-label="課程與缺項核對">
+      <div class="course-panel" id="course-section">
+        <div class="section-title"><div><p class="eyebrow">MY CHECKLIST</p><h2>我的課程核取表</h2></div><button id="add-course" class="primary" type="button"><span aria-hidden="true">＋</span> 新增課程</button></div>
+        <p class="section-copy">核取即代表已通過，未核取視為未修。必修會分階段列出。</p>
+        <div class="filter-row"><label class="search"><span aria-hidden="true">⌕</span><span class="sr-only">搜尋課名或課號</span><input id="search" type="search" placeholder="搜尋課名或課號" autocomplete="off"></label><div class="select-wrap"><label class="sr-only" for="status-filter">修課狀態</label><select id="status-filter"><option value="all">全部狀態</option><option value="passed">已通過</option><option value="missing">未修</option></select></div></div>
+        <div class="tabs" role="group" aria-label="課程分類篩選"><button type="button" data-filter="all" aria-pressed="true">全部</button><button type="button" data-filter="mandatory" aria-pressed="false">必備課程</button><button type="button" data-filter="general" aria-pressed="false">通識博雅</button><button type="button" data-filter="elective" aria-pressed="false">專業選修</button><button type="button" data-filter="custom" aria-pressed="false">自行新增</button></div>
+        <div class="list-heading"><span id="result-count">課程清單</span><span>通過 / 學分</span></div>
+        <div id="course-list"></div>
+        <div id="general-help" class="general-help"><strong>通識課程，填你實際修過的課。</strong><p>官方的「指定向度」是學分要求，不是實際課名。新增通識課程並指定向度，系統會自動分配共同必修與超額選修學分。</p><button id="add-general" type="button" class="text-button">＋ 新增通識課程</button></div>
+      </div>
+      <aside class="audit-panel" aria-label="尚缺項目">
+        <div class="audit-heading"><p class="eyebrow">WHAT'S LEFT</p><h2>還差哪些項目？</h2><p id="audit-summary"></p></div>
+        <section class="audit-block"><h3>學分類別</h3><ul id="credit-gaps" class="gap-list"></ul></section>
+        <section class="audit-block"><div class="inline-title"><h3>通識向度</h3><span id="general-total" class="small-tag">0 / 15</span></div><div id="dimensions"></div><p class="muted small">三大向度各4學分，其餘3學分不分向度。超額通識至多4學分計入自由選修。</p></section>
+        <section class="audit-block"><h3>畢業門檻</h3><label class="gate"><input type="checkbox" id="gate-english"><span>英語能力畢業門檻<small>已依校方規定完成認定</small></span></label><label class="gate"><input type="checkbox" id="gate-cross"><span>跨領域學習系列課程<small>微學程、學程、第二專長、輔系或雙主修任一</small></span></label><a class="source-link" href="https://oaa.ntut.edu.tw/var/file/8/1008/img/2966/I3-1.pdf" target="_blank" rel="noopener noreferrer">查看英語門檻規定</a></section>
+        <details class="audit-block" open><summary>尚缺的必備課程 <span id="missing-count"></span></summary><ul id="missing-courses" class="missing-list"></ul></details>
+      </aside>
+    </section>
+    <section class="tools-panel" aria-labelledby="tools-title"><div><p class="eyebrow">KEEP YOUR PROGRESS</p><h2 id="tools-title">把修課紀錄帶著走</h2><p>不需要帳號。紀錄自動存在目前瀏覽器；換裝置或清除瀏覽資料前，請先匯出備份。</p></div><div class="tool-buttons"><button type="button" id="export-json">匯出備份</button><button type="button" id="import-json">匯入備份</button><button type="button" id="export-csv">匯出 Excel 用 CSV</button><button type="button" id="print">列印 / 存成 PDF</button><button type="button" id="undo" hidden>復原上次匯入／清除</button></div><input type="file" id="import-file" accept=".json,application/json" hidden></section>
+    <details class="rules-panel"><summary>認列規則、特殊情況與資料來源</summary><div class="rules-content"><div><h3>自動計算的規則</h3><ul><li>專業選修超過24學分的部分，轉列跨域及自由選修。</li><li>通識先補足各核心向度4學分與自選3學分，超額至多採計4學分。</li><li>校外實習課程合計至多採計8學分，先計必修實習。</li><li>全民國防教育選修不計入畢業學分。</li></ul><label class="gate"><input type="checkbox" id="pe-approved"><span>系上已同意採計我的選修體育<small>勾選後最多2學分列入跨域及自由選修，會標示自行確認認列。</small></span></label></div><div><h3>需要個別確認的情況</h3><p>抵免、免修、替代課程、實習免修與會計學免修，請依系上核准結果調整。勾選課程代表已取得學分，不等同免修；本工具不會自動認定免修資格。</p><p>目前以一般四技日間部新生為範圍。中五生另須加修12學分，以及轉系、雙主修等個別規定，請另外核對。</p><p>核對結果供個人整理，畢業資格仍依校方審核；新增或改動的課程會標示「自行認列」。</p></div><div><h3>官方資料來源</h3><ul class="source-list"><li><a id="curriculum-source" target="_blank" rel="noopener noreferrer">本入學年度經管系課程標準</a></li><li><a href="https://oaa.ntut.edu.tw/var/file/8/1008/img/2966/A1.pdf" target="_blank" rel="noopener noreferrer">北科大學則（體育採計規定）</a></li><li><a href="https://oaa.ntut.edu.tw/p/412-1008-15588.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">跨域學習說明</a></li></ul><p class="muted small">課程資料核對：2026-12-03<br>官方原始資料與個人調整分開保存。</p><button id="reset" class="danger-button" type="button">清除此年度紀錄</button></div></div></details>
+    <section id="warnings-section" class="notice" hidden><h2>認列提醒</h2><ul id="warnings"></ul></section>
+  </div>
+</main>
+<footer class="shell footer"><span>經管學分核對 · ntutbmweb</span><span>讓學分有跡可循，讓下一步更清楚。</span><span id="save-status" role="status">資料僅保存在此瀏覽器</span></footer>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="editor" aria-labelledby="editor-title"><form id="editor-form"><div class="modal-heading"><h2 id="editor-title">新增課程</h2><button type="button" id="close-editor" aria-label="關閉編輯視窗">×</button></div><p id="original-info" class="notice small" hidden></p><label>課程名稱<input id="edit-name" required maxlength="160"></label><div class="form-grid"><label>學分<input id="edit-credits" type="number" min="0" max="30" step="0.5" value="3" required></label><label>學分類別<select id="edit-category"><option value="free">跨域及自由選修</option><option value="general">通識博雅</option><option value="elective">專業選修</option><option value="common">共同必修</option><option value="required">專業必修</option><option value="excluded">不計畢業學分</option></select></label></div><label id="dimension-field" hidden>通識向度<select id="edit-dimension"><option value="humanities">人文與藝術</option><option value="society">社會與法治</option><option value="science">自然與科學</option><option value="other">其他向度</option></select></label><div class="form-grid"><label>課號（可留白）<input id="edit-code" maxlength="30"></label><label id="kind-field">課程性質<select id="edit-kind"><option value="normal">一般課程</option><option value="internship">校外實習（合計上限8學分）</option><option value="pe">選修體育（須系上同意）</option><option value="defense">全民國防教育選修（不計分）</option></select></label></div><label>備註<textarea id="edit-note" maxlength="500" rows="2" placeholder="例如：依系辦確認，列入自由選修"></textarea></label><label class="gate"><input type="checkbox" id="edit-passed" checked><span>這門課已通過</span></label><p class="muted small">自訂或調整僅套用於你的紀錄，不會更動官方課程標準。替代必修請編輯原必修項目，保留原始規則供核對。</p><p id="editor-error" role="alert" class="error-text"></p><div class="modal-actions"><button id="delete-custom" type="button" class="danger-button" hidden>刪除自訂課程</button><button id="restore-course" type="button" hidden>還原官方設定</button><button type="submit" class="primary">儲存課程</button></div></form></dialog>
+</body></html>

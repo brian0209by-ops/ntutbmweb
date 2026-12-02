@@ -1,0 +1,12 @@
+{
+  "name": "ntutbmweb",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test",
+    "check": "node --check app.js && node --check engine.js && node --test"
+  },
+  "engines": { "node": ">=22" }
+}

@@ -1,0 +1,147 @@
+import {CATEGORIES,DIMENSIONS,emptyState,emptyProfile,coursesFor,calculate,validateState} from './engine.js';
+const $=id=>document.getElementById(id);
+const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='ntutbmweb:v1';
+let datasets={},state=emptyState(),filter='all',editing=null,lastUndo=null,toastTimer;
+const current=()=>state.cohorts[state.activeCohort];
+const dataset=()=>datasets[state.activeCohort];
+function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state));$('save-status').textContent='已自動儲存於此瀏覽器';}
+  catch{$('save-status').textContent='無法儲存，請先匯出備份';toast('瀏覽器無法保存紀錄，請使用匯出備份。');}
+}
+function setFilter(value){filter=value;document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===value)));renderList();}
+function render(){
+  const p=current(),d=dataset(),r=calculate(d,p);
+  $('cohort').value=String(state.activeCohort);
+  $('total').textContent=r.credited;
+  $('percentage').textContent=`${Math.floor(r.progress)}%`;
+  $('ring').style.setProperty('--progress',`${r.progress*3.6}deg`);
+  $('passed-count').textContent=`已勾選 ${p.passed.length} 門課程`;
+  $('remaining-total').textContent=`類別合計尚缺 ${132-r.capped} 學分`;
+  $('overall-label').textContent=r.complete?(r.manual?'自填核對項目已完成，含自行認列課程。':'自填核對項目已完成。'):r.credited?'繼續完成各類學分、必修與畢業門檻。':'從第一門課開始，建立你的修課紀錄。';
+  const colors={common:'#83a79b',required:'#34665c',elective:'#a5b87d',free:'#c5a46f'};
+  $('category-cards').innerHTML=Object.keys(d.targets).filter(k=>k!=='total').map(k=>`<button type="button" class="category-card" data-category="${k}" style="--card-color:${colors[k]}" aria-label="查看${CATEGORIES[k]}課程，已取得${r.buckets[k]}，應修${d.targets[k]}學分"><div class="category-top">${CATEGORIES[k]}<span class="marker" aria-hidden="true"></span></div><div class="category-nums"><strong>${r.buckets[k]}</strong><span>/ ${d.targets[k]} 學分</span></div><div class="bar"><span style="width:${Math.min(100,r.buckets[k]/d.targets[k]*100)}%"></span></div><div class="category-bottom">${r.gaps[k]?`尚缺 ${r.gaps[k]} 學分`:'此類學分已達標'}</div></button>`).join('');
+  $('credit-gaps').innerHTML=Object.keys(r.gaps).map(k=>`<li><span>${CATEGORIES[k]}</span><strong class="${r.gaps[k]?'':'done'}">${r.gaps[k]?`尚缺 ${r.gaps[k]}`:'已達標'}</strong></li>`).join('');
+  $('general-total').textContent=`${r.generalCommon} / 15`;
+  $('dimensions').innerHTML=['humanities','society','science'].map(k=>`<div class="dimension"><span>${DIMENSIONS[k]}</span><strong class="${r.dims[k]>=4?'done':''}">${r.dims[k]} / 4 學分</strong></div>`).join('')+`<div class="dimension"><span>自選向度部分</span><strong>${Math.max(0,r.generalCommon-['humanities','society','science'].reduce((n,k)=>n+Math.min(4,r.dims[k]),0))} / 3 學分</strong></div>`;
+  $('gate-english').checked=p.gates.english;$('gate-cross').checked=p.gates.cross;$('pe-approved').checked=p.settings.peApproved;
+  $('missing-count').textContent=`(${r.missingCourses.length})`;
+  $('missing-courses').innerHTML=r.missingCourses.length?r.missingCourses.map(c=>`<li><button type="button" data-find="${escapeHtml(c.id)}">${escapeHtml(c.name)} <span>· ${c.credits}學分</span></button></li>`).join(''):'<li>必備課程皆已核取通過。</li>';
+  $('audit-summary').textContent=r.complete?'目前自填項目皆已完成，仍請以校方審核結果為準。':`${Object.values(r.gaps).filter(x=>x>0).length} 類學分未滿足 · ${r.missingCourses.length} 門必備課未修 · ${r.missingGates.length} 項門檻未確認`;
+  const warnings=[...r.warnings];
+  if(r.manual)warnings.push('本次包含自行新增或調整的認列。請保留系上確認紀錄；網站不會替你完成官方抵免申請。');
+  $('warnings-section').hidden=!warnings.length;$('warnings').innerHTML=warnings.map(s=>`<li>${escapeHtml(s)}</li>`).join('');
+  $('curriculum-source').href=d.source;
+  renderList(r);
+}
+function renderList(result=calculate(dataset(),current())){
+  const p=current(),passed=new Set(p.passed),search=$('search').value.trim().toLowerCase(),status=$('status-filter').value;
+  const list=coursesFor(dataset(),p).filter(c=>{
+    const match=filter==='all'||filter==='mandatory'&&c.required||filter==='custom'&&!c.official||filter===c.category;
+    return match&&(!search||`${c.name} ${c.code}`.toLowerCase().includes(search))&&(status==='all'||(status==='passed'?passed.has(c.id):!passed.has(c.id)));
+  });
+  $('result-count').textContent=`${list.length} 門課程${filter!=='all'?` · ${CATEGORIES[filter]||({mandatory:'必備課程',custom:'自行新增'})[filter]||''}`:''}`;
+  $('course-list').innerHTML=list.length?list.map(c=>{
+    const checked=passed.has(c.id),manual=!c.official||p.overrides[c.id],l=result.ledger[c.id];
+    const counted=l?l.common+l.required+l.elective+l.free:0;
+    const parts=l?['common','required','elective','free'].filter(k=>l[k]).map(k=>`${CATEGORIES[k]} ${l[k]}`).join('、'):'';
+    return `<div class="course-row${checked?' is-passed':''}" id="row-${escapeHtml(c.id)}"><label class="course-check"><input type="checkbox" data-pass="${escapeHtml(c.id)}" ${checked?'checked':''} aria-label="${escapeHtml(c.name)} 已通過"><span class="course-info"><span class="course-name">${escapeHtml(c.name)}</span><span class="course-meta">${c.code?`<span>${escapeHtml(c.code)}</span>`:''}<span class="tiny-tag">${CATEGORIES[c.category]}</span>${c.required?'<span class="tiny-tag">必備</span>':''}${c.dimension?`<span>${DIMENSIONS[c.dimension]}</span>`:''}${manual?'<span class="tiny-tag manual">自行認列</span>':''}</span>${checked&&c.credits>0?`<span class="course-note">${counted?`採計：${parts}`:'未計入畢業學分'}${l?.excluded?`；未採計 ${l.excluded} 學分`:''}</span>`:''}</span></label><span class="course-credit">${c.credits}<span class="sr-only"> 學分</span></span><button class="course-edit" type="button" data-edit="${escapeHtml(c.id)}" aria-label="編輯${escapeHtml(c.name)}">編輯</button></div>`;
+  }).join(''):`<div class="empty-list"><strong>這裡還沒有符合的課程</strong><p>${filter==='general'?'新增你實際修過的通識，並選擇向度。':'可以調整篩選條件，或新增清單以外的課程。'}</p></div>`;
+  $('general-help').hidden=filter!=='general'&&filter!=='all';
+}
+function openEditor(id=null,category='free'){
+  editing=id;const c=id?coursesFor(dataset(),current()).find(c=>c.id===id):null;
+  $('editor-form').reset();$('editor-error').textContent='';
+  $('editor-title').textContent=c?'編輯課程':'新增課程';
+  $('edit-name').value=c?.name||'';$('edit-credits').value=c?.credits??(category==='general'?2:3);
+  $('edit-category').value=c?.category||category;$('edit-dimension').value=c?.dimension||'humanities';
+  $('edit-code').value=c?.code||'';$('edit-code').readOnly=!!c?.official;
+  $('edit-kind').value=c?.kind||'normal';$('edit-kind').disabled=!!c?.official;
+  $('edit-note').value=c?.note||'';$('edit-passed').checked=c?current().passed.includes(c.id):true;
+  $('original-info').hidden=!c?.original;
+  if(c?.original)$('original-info').textContent=`官方原始：${c.original.name} · ${c.original.credits}學分 · ${CATEGORIES[c.original.category]}。個人調整不會改寫此設定。`;
+  $('delete-custom').hidden=!c||c.official;$('restore-course').hidden=!c?.official||!current().overrides[c.id];
+  $('dimension-field').hidden=$('edit-category').value!=='general';
+  $('editor').showModal();
+}
+function download(text,name,type){
+  const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function snapshot(){lastUndo=structuredClone(state);$('undo').hidden=false;}
+function exportCsv(){
+  const r=calculate(dataset(),current()),p=current(),passed=new Set(p.passed);
+  const rows=[['入學年度',state.activeCohort],['類別','已認列','應修','尚缺'],...['common','required','elective','free'].map(k=>[CATEGORIES[k],r.buckets[k],dataset().targets[k],r.gaps[k]]),[],['課程','課號','狀態','原學分','分類','共同必修採計','專業必修採計','專業選修採計','自由選修採計','未採計','備註'],...coursesFor(dataset(),p).map(c=>{const l=r.ledger[c.id]||{};return[c.name,c.code,passed.has(c.id)?'通過':'未修',c.credits,CATEGORIES[c.category],l.common||0,l.required||0,l.elective||0,l.free||0,l.excluded||0,c.note];}),[],['英語門檻',p.gates.english?'已確認':'未確認'],['跨域學習',p.gates.cross?'已確認':'未確認'],['官方來源',dataset().source]];
+  const safe=value=>{const s=String(value??'');return '"'+(/^[\s]*[=+\-@\t\r]/.test(s)?"'":'')+s.replaceAll('"','""')+'"';};
+  download('\uFEFF'+rows.map(row=>row.map(safe).join(',')).join('\r\n'),`經管學分-${state.activeCohort}.csv`,'text/csv;charset=utf-8');
+}
+async function init(){
+  try{
+    const results=await Promise.all([113,114].map(async y=>{const res=await fetch(`./data/${y}.json`);if(!res.ok)throw Error(`${y}課程資料載入失敗`);return[y,await res.json()];}));
+    datasets=Object.fromEntries(results);
+    try{const stored=localStorage.getItem(KEY);if(stored)state=validateState(JSON.parse(stored),datasets);}
+    catch{$('fatal').hidden=false;$('fatal').textContent='無法讀取先前紀錄，已開啟空白核對表。原始資料尚未覆寫，請先確認或匯入備份。';}
+    $('loading').hidden=true;$('application').hidden=false;render();
+    $('cohort').addEventListener('change',()=>{state.activeCohort=+$('cohort').value;filter='all';$('search').value='';$('status-filter').value='all';setFilter('all');save();render();});
+    document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b)setFilter(b.dataset.filter);});
+    $('category-cards').addEventListener('click',e=>{const b=e.target.closest('[data-category]');if(b){setFilter(b.dataset.category);$('course-section').scrollIntoView({behavior:'smooth',block:'start'});}});
+    $('search').addEventListener('input',()=>renderList());$('status-filter').addEventListener('change',()=>renderList());
+    $('course-list').addEventListener('change',e=>{
+      if(!e.target.matches('[data-pass]'))return;
+      const id=e.target.dataset.pass,p=current();p.passed=e.target.checked?[...new Set([...p.passed,id])]:p.passed.filter(x=>x!==id);save();render();
+      document.querySelector(`[data-pass="${id}"]`)?.focus({preventScroll:true});
+    });
+    $('course-list').addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)openEditor(b.dataset.edit);});
+    $('missing-courses').addEventListener('click',e=>{
+      const b=e.target.closest('[data-find]');if(!b)return;
+      $('search').value='';$('status-filter').value='all';setFilter('all');
+      const row=document.getElementById(`row-${b.dataset.find}`);row?.scrollIntoView({behavior:'smooth',block:'center'});row?.querySelector('input')?.focus({preventScroll:true});
+    });
+    for(const [id,key] of [['gate-english','english'],['gate-cross','cross']])$(id).addEventListener('change',()=>{current().gates[key]=$(id).checked;save();render();});
+    $('pe-approved').addEventListener('change',()=>{current().settings.peApproved=$('pe-approved').checked;save();render();});
+    $('add-course').addEventListener('click',()=>openEditor());$('add-general').addEventListener('click',()=>openEditor(null,'general'));
+    $('close-editor').addEventListener('click',()=>$('editor').close());
+    $('edit-category').addEventListener('change',()=>$('dimension-field').hidden=$('edit-category').value!=='general');
+    $('editor-form').addEventListener('submit',e=>{
+      e.preventDefault();
+      try{
+        const draft=structuredClone(state),p=draft.cohorts[draft.activeCohort];
+        const fields={name:$('edit-name').value,credits:+$('edit-credits').value,category:$('edit-category').value,dimension:$('edit-dimension').value,note:$('edit-note').value};
+        const id=editing||`custom-${crypto.randomUUID()}`;
+        if(editing&&dataset().courses.some(c=>c.id===editing))p.overrides[id]=fields;
+        else{
+          const entry={...fields,id,code:$('edit-code').value.trim(),stage:'1',kind:$('edit-kind').value};
+          const idx=p.custom.findIndex(c=>c.id===id);if(idx>=0)p.custom[idx]=entry;else p.custom.push(entry);
+        }
+        p.passed=$('edit-passed').checked?[...new Set([...p.passed,id])]:p.passed.filter(x=>x!==id);
+        state=validateState(draft,datasets);save();render();$('editor').close();toast('課程紀錄已儲存');
+      }catch(error){$('editor-error').textContent=error.message;}
+    });
+    $('delete-custom').addEventListener('click',()=>{
+      if(!confirm('刪除此自訂課程及其通過紀錄？'))return;
+      snapshot();const p=current();p.custom=p.custom.filter(c=>c.id!==editing);p.passed=p.passed.filter(id=>id!==editing);save();render();$('editor').close();toast('已刪除，可按「復原上次匯入／清除」復原');
+    });
+    $('restore-course').addEventListener('click',()=>{delete current().overrides[editing];save();render();$('editor').close();toast('已還原官方設定，保留原通過狀態');});
+    $('export-json').addEventListener('click',()=>download(JSON.stringify(state,null,2),`ntutbmweb-backup-${new Date().toISOString().slice(0,10)}.json`,'application/json'));
+    $('export-csv').addEventListener('click',exportCsv);$('print').addEventListener('click',()=>{
+      const before={filter,search:$('search').value,status:$('status-filter').value};
+      filter='all';$('search').value='';$('status-filter').value='all';renderList();
+      const restore=()=>{filter=before.filter;$('search').value=before.search;$('status-filter').value=before.status;renderList();};
+      window.addEventListener('afterprint',restore,{once:true});window.print();
+    });
+    $('import-json').addEventListener('click',()=>$('import-file').click());
+    $('import-file').addEventListener('change',async()=>{
+      const file=$('import-file').files[0];if(!file)return;
+      try{
+        if(file.size>2*1024*1024)throw Error('備份檔不得超過2MB');
+        const next=validateState(JSON.parse(await file.text()),datasets);
+        if(!confirm(`匯入將替換113與114兩屆紀錄，共 ${next.cohorts[113].passed.length+next.cohorts[114].passed.length} 門已通過課程。是否繼續？`))return;
+        snapshot();state=next;save();render();toast('已匯入兩屆紀錄，可復原上次操作');
+      }catch(error){toast(`匯入失敗：${error.message}。目前紀錄未變更。`);}
+      finally{$('import-file').value='';}
+    });
+    $('reset').addEventListener('click',()=>{if(confirm(`清除${state.activeCohort}入學年度的所有核取、自訂課程與調整？另一年度不受影響。`)){snapshot();state.cohorts[state.activeCohort]=emptyProfile();save();render();toast('本年度已清空，可立即復原');}});
+    $('undo').addEventListener('click',()=>{if(lastUndo){state=lastUndo;lastUndo=null;$('undo').hidden=true;save();render();toast('已復原上次操作');}});
+  }catch(error){$('loading').hidden=true;$('fatal').hidden=false;$('fatal').textContent=`無法開啟核對表：${error.message}。請重新整理；本機使用請執行 npm start，不要直接雙擊HTML。`;}
+}
+init();
