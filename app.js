@@ -122,7 +122,7 @@ async function init(){
       snapshot();const p=current();p.custom=p.custom.filter(c=>c.id!==editing);p.passed=p.passed.filter(id=>id!==editing);save();render();$('editor').close();toast('已刪除，可按「復原上次匯入／清除」復原');
     });
     $('restore-course').addEventListener('click',()=>{delete current().overrides[editing];save();render();$('editor').close();toast('已還原官方設定，保留原通過狀態');});
-    $('export-json').addEventListener('click',()=>download(JSON.stringify(state,null,2),`ntutbmweb-backup-${new Date().toISOString().slice(0,10)}.json`,'application/json'));
+    $('export-json').addEventListener('click',()=>download(JSON.stringify(state,null,2),`ntutbmweb-backup-${new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})}.json`,'application/json'));
     $('export-csv').addEventListener('click',exportCsv);$('print').addEventListener('click',()=>{
       const before={filter,search:$('search').value,status:$('status-filter').value};
       filter='all';$('search').value='';$('status-filter').value='all';renderList();
