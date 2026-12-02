@@ -1,5 +1,5 @@
-import {CATEGORIES,DIMENSIONS,emptyState,emptyProfile,coursesFor,calculate,validateState} from './engine.js';
-import {GRADES,filterCourses} from './filters.js';
+import {CATEGORIES,DIMENSIONS,emptyState,emptyProfile,coursesFor,calculate,validateState} from './engine.js?v=__BUILD_VERSION__';
+import {GRADES,filterCourses} from './filters.js?v=__BUILD_VERSION__';
 const $=id=>document.getElementById(id);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='ntutbmweb:v1';
@@ -75,7 +75,7 @@ function exportCsv(){
 }
 async function init(){
   try{
-    const results=await Promise.all([113,114].map(async y=>{const res=await fetch(`./data/${y}.json`);if(!res.ok)throw Error(`${y}課程資料載入失敗`);return[y,await res.json()];}));
+    const results=await Promise.all([113,114].map(async y=>{const res=await fetch(`./data/${y}.json?v=__BUILD_VERSION__`);if(!res.ok)throw Error(`${y}課程資料載入失敗`);return[y,await res.json()];}));
     datasets=Object.fromEntries(results);
     try{const stored=localStorage.getItem(KEY);if(stored)state=validateState(JSON.parse(stored),datasets);}
     catch{$('fatal').hidden=false;$('fatal').textContent='無法讀取先前紀錄，已開啟空白核對表。原始資料尚未覆寫，請先確認或匯入備份。';}

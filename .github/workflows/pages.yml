@@ -24,6 +24,7 @@ jobs:
           mkdir -p public/data
           cp index.html styles.css app.js engine.js filters.js favicon.svg .nojekyll public/
           cp data/113.json data/114.json public/data/
+          sed -i "s/__BUILD_VERSION__/${GITHUB_SHA}/g" public/index.html public/app.js
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
