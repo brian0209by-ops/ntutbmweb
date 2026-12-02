@@ -1,9 +1,19 @@
 export const CATEGORIES = {common:'共同必修',required:'專業必修',elective:'專業選修',free:'跨域及自由選修',general:'通識博雅',excluded:'不計畢業學分'};
-export const DIMENSIONS = {humanities:'人文與藝術',society:'社會與法治',science:'自然與科學',other:'其他向度'};
+export const DIMENSIONS = {humanities:'人文與藝術',society:'社會與法治',science:'自然與科學',other:'創新與創業'};
 export const emptyProfile = () => ({passed:[],overrides:{},custom:[],gates:{english:false,cross:false},settings:{peApproved:false}});
 export const emptyState = () => ({version:1,activeCohort:113,cohorts:{113:emptyProfile(),114:emptyProfile()}});
 export function coursesFor(data,profile) {
   return [...data.courses.map(c=>({...c,...profile.overrides[c.id],id:c.id,original:c,official:true,kind:c.kind,code:c.code,stage:c.stage,required:c.required})),...profile.custom.map(c=>({...c,official:false,required:false}))];
+}
+export function createGeneralCourse(data,profile,dimension,id){
+  if(!Object.hasOwn(DIMENSIONS,dimension))throw Error('請選擇四個博雅向度之一');
+  const courses=coursesFor(data,profile).filter(c=>c.category==='general');
+  const limit=data.general.total+data.general.overflow;
+  // With a one-credit minimum, 19 entries cover the maximum number of credit-bearing courses.
+  if(courses.length>=limit)throw Error(`最多建立${limit}門博雅課程；請先編輯或刪除既有項目`);
+  let sequence=1;
+  while(courses.some(c=>c.name===`${DIMENSIONS[dimension]}博雅（${sequence}）`))sequence++;
+  return {id,name:`${DIMENSIONS[dimension]}博雅（${sequence}）`,credits:2,category:'general',dimension,code:'',stage:'1',kind:'normal',note:'依向度自行核取；可編輯補上實際課名。',year:0,semester:0};
 }
 const normalize = s=>s.normalize('NFKC').replace(/[\s()（）]/g,'').toLowerCase();
 export function calculate(data,profile) {

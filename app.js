@@ -1,4 +1,4 @@
-import {CATEGORIES,DIMENSIONS,emptyState,emptyProfile,coursesFor,calculate,validateState} from './engine.js?v=__BUILD_VERSION__';
+import {CATEGORIES,DIMENSIONS,emptyState,emptyProfile,coursesFor,createGeneralCourse,calculate,validateState} from './engine.js?v=__BUILD_VERSION__';
 import {GRADES,filterCourses} from './filters.js?v=__BUILD_VERSION__';
 const $=id=>document.getElementById(id);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,7 +11,7 @@ function save(){
   try{localStorage.setItem(KEY,JSON.stringify(state));$('save-status').textContent='已自動儲存於此瀏覽器';}
   catch{$('save-status').textContent='無法儲存，請先匯出備份';toast('瀏覽器無法保存紀錄，請使用匯出備份。');}
 }
-function setFilter(value){filter=value;document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===value)));renderList();}
+function setFilter(value){filter=value;if(value==='general')$('grade-filter').value='all';document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===value)));renderList();}
 function render(){
   const p=current(),d=dataset(),r=calculate(d,p);
   $('cohort').value=String(state.activeCohort);
@@ -25,7 +25,7 @@ function render(){
   $('category-cards').innerHTML=Object.keys(d.targets).filter(k=>k!=='total').map(k=>`<button type="button" class="category-card" data-category="${k}" style="--card-color:${colors[k]}" aria-label="查看${CATEGORIES[k]}課程，已取得${r.buckets[k]}，應修${d.targets[k]}學分"><div class="category-top">${CATEGORIES[k]}<span class="marker" aria-hidden="true"></span></div><div class="category-nums"><strong>${r.buckets[k]}</strong><span>/ ${d.targets[k]} 學分</span></div><div class="bar"><span style="width:${Math.min(100,r.buckets[k]/d.targets[k]*100)}%"></span></div><div class="category-bottom">${r.gaps[k]?`尚缺 ${r.gaps[k]} 學分`:'此類學分已達標'}</div></button>`).join('');
   $('credit-gaps').innerHTML=Object.keys(r.gaps).map(k=>`<li><span>${CATEGORIES[k]}</span><strong class="${r.gaps[k]?'':'done'}">${r.gaps[k]?`尚缺 ${r.gaps[k]}`:'已達標'}</strong></li>`).join('');
   $('general-total').textContent=`${r.generalCommon} / 15`;
-  $('dimensions').innerHTML=['humanities','society','science'].map(k=>`<div class="dimension"><span>${DIMENSIONS[k]}</span><strong class="${r.dims[k]>=4?'done':''}">${r.dims[k]} / 4 學分</strong></div>`).join('')+`<div class="dimension"><span>自選向度部分</span><strong>${Math.max(0,r.generalCommon-['humanities','society','science'].reduce((n,k)=>n+Math.min(4,r.dims[k]),0))} / 3 學分</strong></div>`;
+  $('dimensions').innerHTML=['humanities','society','science'].map(k=>`<div class="dimension"><span>${DIMENSIONS[k]}</span><strong class="${r.dims[k]>=4?'done':''}">${r.dims[k]} / 4 學分</strong></div>`).join('')+`<div class="dimension"><span>${DIMENSIONS.other}</span><strong>${r.dims.other} 學分</strong></div><div class="dimension"><span>自選向度部分</span><strong>${Math.max(0,r.generalCommon-['humanities','society','science'].reduce((n,k)=>n+Math.min(4,r.dims[k]),0))} / 3 學分</strong></div>`;
   $('gate-english').checked=p.gates.english;$('gate-cross').checked=p.gates.cross;$('pe-approved').checked=p.settings.peApproved;
   $('missing-count').textContent=`(${r.missingCourses.length})`;
   $('missing-courses').innerHTML=r.missingCourses.length?r.missingCourses.map(c=>`<li><button type="button" data-find="${escapeHtml(c.id)}">${escapeHtml(c.name)} <span>· ${c.credits}學分</span></button></li>`).join(''):'<li>必備課程皆已核取通過。</li>';
@@ -40,6 +40,11 @@ function renderList(result=calculate(dataset(),current())){
   const p=current(),passed=new Set(p.passed),grade=$('grade-filter').value;
   const list=filterCourses(coursesFor(dataset(),p),{category:filter,grade,search:$('search').value,status:$('status-filter').value},p.passed);
   $('result-count').textContent=`${list.length} 門課程${grade!=='all'?` · ${GRADES[grade]}`:''}${filter!=='all'?` · ${CATEGORIES[filter]||({mandatory:'必備課程',custom:'自行新增'})[filter]||''}`:''}`;
+  $('grade-filter').disabled=filter==='general';
+  document.querySelector('.filter-help').textContent=filter==='general'?'博雅依四向度核取，不分建議修課年級；各向度與學分上限會分別核對。':'年級依本入學年度課程標準的建議修課年級篩選；不影響學分總計。';
+  $('add-course').hidden=filter==='general';
+  $('course-list').hidden=filter==='general';$('general-grid').hidden=filter!=='general';
+  if(filter==='general')renderGeneral(list,result);
   $('course-list').innerHTML=list.length?list.map(c=>{
     const checked=passed.has(c.id),manual=!c.official||p.overrides[c.id],l=result.ledger[c.id];
     const counted=l?l.common+l.required+l.elective+l.free:0;
@@ -47,6 +52,19 @@ function renderList(result=calculate(dataset(),current())){
     return `<div class="course-row${checked?' is-passed':''}" id="row-${escapeHtml(c.id)}"><label class="course-check"><input type="checkbox" data-pass="${escapeHtml(c.id)}" ${checked?'checked':''} aria-label="${escapeHtml(c.name)} 已通過"><span class="course-info"><span class="course-name">${escapeHtml(c.name)}</span><span class="course-meta">${c.code?`<span>${escapeHtml(c.code)}</span>`:''}<span>${GRADES[c.year||0]}${c.semester?(c.semester===1?'上':'下'):''}</span><span class="tiny-tag">${CATEGORIES[c.category]}</span>${c.required?'<span class="tiny-tag">必備</span>':''}${c.dimension?`<span>${DIMENSIONS[c.dimension]}</span>`:''}${manual?'<span class="tiny-tag manual">自行認列</span>':''}</span>${checked&&c.credits>0?`<span class="course-note">${counted?`採計：${parts}`:'未計入畢業學分'}${l?.excluded?`；未採計 ${l.excluded} 學分`:''}</span>`:''}</span></label><span class="course-credit">${c.credits}<span class="sr-only"> 學分</span></span><button class="course-edit" type="button" data-edit="${escapeHtml(c.id)}" aria-label="編輯${escapeHtml(c.name)}">編輯</button></div>`;
   }).join(''):`<div class="empty-list"><strong>這裡還沒有符合的課程</strong><p>${filter==='general'?'新增你實際修過的通識，並選擇向度。':'可以調整篩選條件，或新增清單以外的課程。'}</p></div>`;
   $('general-help').hidden=filter!=='general'&&filter!=='all';
+  $('add-general').hidden=filter==='general';
+}
+function renderGeneral(list,result){
+  const all=coursesFor(dataset(),current()).filter(c=>c.category==='general'),limit=dataset().general.total+dataset().general.overflow;
+  const used=all.filter(c=>current().passed.includes(c.id)).reduce((n,c)=>n+c.credits,0);
+  const counted=all.reduce((n,c)=>n+(result.ledger[c.id]?.common||0)+(result.ledger[c.id]?.free||0),0);
+  $('general-grid').innerHTML=`<div class="general-summary"><strong>已修 ${used} · 採計 ${counted} / ${limit} 學分</strong><span>已建立 ${all.length} / ${limit} 門填寫格</span><p>先新增向度下的課程，選擇1或2學分，再勾選通過。不用填課名，也可按編輯補上。核心向度不足時，即使總分足夠仍會列出缺項；超額部分依上限採計。</p></div><div class="dimension-grid">`+Object.entries(DIMENSIONS).map(([dimension,label])=>{
+    const rows=list.filter(c=>c.dimension===dimension),core=dimension!=='other';
+    return `<section class="dimension-card" aria-label="${label}核取表"><div class="dimension-card-heading"><h3>${label}</h3><span>${result.dims[dimension]}${core?' / 4':''} 學分</span></div><p>${core?'核心向度，至少需4學分':'可列自選向度及超額自由選修，無獨立最低學分'}</p><div class="dimension-courses">${rows.length?rows.map(c=>{
+      const passed=current().passed.includes(c.id),l=result.ledger[c.id],credited=(l?.common||0)+(l?.free||0);
+      return `<div class="general-course"><div class="general-course-main"><label><input type="checkbox" data-general-pass="${escapeHtml(c.id)}" aria-label="${escapeHtml(c.name)} 已通過" ${passed?'checked':''}><span>${escapeHtml(c.name)}</span></label><select data-general-credits="${escapeHtml(c.id)}" aria-label="${escapeHtml(c.name)} 學分">${[1,2,...(![1,2].includes(c.credits)?[c.credits]:[])].map(n=>`<option value="${n}" ${n===c.credits?'selected':''}>${n}學分${![1,2].includes(n)?'（原紀錄）':''}</option>`).join('')}</select></div><div class="general-course-bottom"><span>${passed?`採計 ${credited} 學分${l?.excluded?`；未採計 ${l.excluded}`:''}`:'未修'}${![1,2].includes(c.credits)?' · 保留既有學分':''}</span><button type="button" data-general-edit="${escapeHtml(c.id)}" aria-label="編輯${escapeHtml(c.name)}">編輯</button></div></div>`;
+    }).join(''):'<p class="general-empty">尚無符合篩選的課程</p>'}</div><button type="button" class="dimension-add" data-general-add="${dimension}" ${all.length>=limit?'disabled':''}>＋ 新增${label}課程</button></section>`;
+  }).join('')+'</div>';
 }
 function openEditor(id=null,category='free'){
   editing=id;const c=id?coursesFor(dataset(),current()).find(c=>c.id===id):null;
@@ -97,7 +115,19 @@ async function init(){
     });
     for(const [id,key] of [['gate-english','english'],['gate-cross','cross']])$(id).addEventListener('change',()=>{current().gates[key]=$(id).checked;save();render();});
     $('pe-approved').addEventListener('change',()=>{current().settings.peApproved=$('pe-approved').checked;save();render();});
-    $('add-course').addEventListener('click',()=>openEditor());$('add-general').addEventListener('click',()=>openEditor(null,'general'));
+    $('add-course').addEventListener('click',()=>{if(filter==='general'){toast('請在下方四個向度中新增課程');$('general-grid').scrollIntoView({behavior:'smooth'});}else openEditor();});$('add-general').addEventListener('click',()=>{setFilter('general');$('general-grid').scrollIntoView({behavior:'smooth',block:'start'});});
+    $('general-grid').addEventListener('click',e=>{
+      const add=e.target.closest('[data-general-add]'),edit=e.target.closest('[data-general-edit]');
+      if(edit){openEditor(edit.dataset.generalEdit);return;}
+      if(add){try{const entry=createGeneralCourse(dataset(),current(),add.dataset.generalAdd,`custom-${crypto.randomUUID()}`);current().custom.push(entry);$('search').value='';$('status-filter').value='all';save();render();document.querySelector(`[data-general-pass="${entry.id}"]`)?.focus({preventScroll:true});}catch(error){toast(error.message);}}
+    });
+    $('general-grid').addEventListener('change',e=>{
+      const pass=e.target.closest('[data-general-pass]'),credits=e.target.closest('[data-general-credits]');
+      const id=pass?.dataset.generalPass||credits?.dataset.generalCredits;if(!id)return;
+      if(pass){current().passed=pass.checked?[...new Set([...current().passed,id])]:current().passed.filter(x=>x!==id);}
+      if(credits){const value=+credits.value;if(![1,2].includes(value))return;const c=current().custom.find(c=>c.id===id);if(c)c.credits=value;else{const {name,category,dimension,note}=coursesFor(dataset(),current()).find(c=>c.id===id);current().overrides[id]={name,category,dimension,note,credits:value};}}
+      save();render();document.querySelector(`[${pass?'data-general-pass':'data-general-credits'}="${id}"]`)?.focus({preventScroll:true});
+    });
     $('close-editor').addEventListener('click',()=>$('editor').close());
     $('edit-category').addEventListener('change',()=>$('dimension-field').hidden=$('edit-category').value!=='general');
     $('editor-form').addEventListener('submit',e=>{
@@ -105,6 +135,9 @@ async function init(){
       try{
         const draft=structuredClone(state),p=draft.cohorts[draft.activeCohort];
         const fields={name:$('edit-name').value,credits:+$('edit-credits').value,category:$('edit-category').value,dimension:$('edit-dimension').value,note:$('edit-note').value};
+        const generalCount=coursesFor(dataset(),current()).filter(c=>c.category==='general'&&c.id!==editing).length;
+        if(fields.category==='general'&&generalCount>=dataset().general.total+dataset().general.overflow)throw Error('博雅填寫格已達19門上限，請先編輯或刪除既有項目');
+        if(!editing&&fields.category==='general'&&![1,2].includes(fields.credits))throw Error('新增博雅課程請選擇1或2學分');
         const id=editing||`custom-${crypto.randomUUID()}`;
         if(editing&&dataset().courses.some(c=>c.id===editing))p.overrides[id]=fields;
         else{
