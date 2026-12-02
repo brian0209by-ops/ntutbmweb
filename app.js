@@ -1,4 +1,5 @@
 import {CATEGORIES,DIMENSIONS,emptyState,emptyProfile,coursesFor,calculate,validateState} from './engine.js';
+import {GRADES,filterCourses} from './filters.js';
 const $=id=>document.getElementById(id);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='ntutbmweb:v1';
@@ -36,17 +37,14 @@ function render(){
   renderList(r);
 }
 function renderList(result=calculate(dataset(),current())){
-  const p=current(),passed=new Set(p.passed),search=$('search').value.trim().toLowerCase(),status=$('status-filter').value;
-  const list=coursesFor(dataset(),p).filter(c=>{
-    const match=filter==='all'||filter==='mandatory'&&c.required||filter==='custom'&&!c.official||filter===c.category;
-    return match&&(!search||`${c.name} ${c.code}`.toLowerCase().includes(search))&&(status==='all'||(status==='passed'?passed.has(c.id):!passed.has(c.id)));
-  });
-  $('result-count').textContent=`${list.length} 門課程${filter!=='all'?` · ${CATEGORIES[filter]||({mandatory:'必備課程',custom:'自行新增'})[filter]||''}`:''}`;
+  const p=current(),passed=new Set(p.passed),grade=$('grade-filter').value;
+  const list=filterCourses(coursesFor(dataset(),p),{category:filter,grade,search:$('search').value,status:$('status-filter').value},p.passed);
+  $('result-count').textContent=`${list.length} 門課程${grade!=='all'?` · ${GRADES[grade]}`:''}${filter!=='all'?` · ${CATEGORIES[filter]||({mandatory:'必備課程',custom:'自行新增'})[filter]||''}`:''}`;
   $('course-list').innerHTML=list.length?list.map(c=>{
     const checked=passed.has(c.id),manual=!c.official||p.overrides[c.id],l=result.ledger[c.id];
     const counted=l?l.common+l.required+l.elective+l.free:0;
     const parts=l?['common','required','elective','free'].filter(k=>l[k]).map(k=>`${CATEGORIES[k]} ${l[k]}`).join('、'):'';
-    return `<div class="course-row${checked?' is-passed':''}" id="row-${escapeHtml(c.id)}"><label class="course-check"><input type="checkbox" data-pass="${escapeHtml(c.id)}" ${checked?'checked':''} aria-label="${escapeHtml(c.name)} 已通過"><span class="course-info"><span class="course-name">${escapeHtml(c.name)}</span><span class="course-meta">${c.code?`<span>${escapeHtml(c.code)}</span>`:''}<span class="tiny-tag">${CATEGORIES[c.category]}</span>${c.required?'<span class="tiny-tag">必備</span>':''}${c.dimension?`<span>${DIMENSIONS[c.dimension]}</span>`:''}${manual?'<span class="tiny-tag manual">自行認列</span>':''}</span>${checked&&c.credits>0?`<span class="course-note">${counted?`採計：${parts}`:'未計入畢業學分'}${l?.excluded?`；未採計 ${l.excluded} 學分`:''}</span>`:''}</span></label><span class="course-credit">${c.credits}<span class="sr-only"> 學分</span></span><button class="course-edit" type="button" data-edit="${escapeHtml(c.id)}" aria-label="編輯${escapeHtml(c.name)}">編輯</button></div>`;
+    return `<div class="course-row${checked?' is-passed':''}" id="row-${escapeHtml(c.id)}"><label class="course-check"><input type="checkbox" data-pass="${escapeHtml(c.id)}" ${checked?'checked':''} aria-label="${escapeHtml(c.name)} 已通過"><span class="course-info"><span class="course-name">${escapeHtml(c.name)}</span><span class="course-meta">${c.code?`<span>${escapeHtml(c.code)}</span>`:''}<span>${GRADES[c.year||0]}${c.semester?(c.semester===1?'上':'下'):''}</span><span class="tiny-tag">${CATEGORIES[c.category]}</span>${c.required?'<span class="tiny-tag">必備</span>':''}${c.dimension?`<span>${DIMENSIONS[c.dimension]}</span>`:''}${manual?'<span class="tiny-tag manual">自行認列</span>':''}</span>${checked&&c.credits>0?`<span class="course-note">${counted?`採計：${parts}`:'未計入畢業學分'}${l?.excluded?`；未採計 ${l.excluded} 學分`:''}</span>`:''}</span></label><span class="course-credit">${c.credits}<span class="sr-only"> 學分</span></span><button class="course-edit" type="button" data-edit="${escapeHtml(c.id)}" aria-label="編輯${escapeHtml(c.name)}">編輯</button></div>`;
   }).join(''):`<div class="empty-list"><strong>這裡還沒有符合的課程</strong><p>${filter==='general'?'新增你實際修過的通識，並選擇向度。':'可以調整篩選條件，或新增清單以外的課程。'}</p></div>`;
   $('general-help').hidden=filter!=='general'&&filter!=='all';
 }
@@ -82,10 +80,10 @@ async function init(){
     try{const stored=localStorage.getItem(KEY);if(stored)state=validateState(JSON.parse(stored),datasets);}
     catch{$('fatal').hidden=false;$('fatal').textContent='無法讀取先前紀錄，已開啟空白核對表。原始資料尚未覆寫，請先確認或匯入備份。';}
     $('loading').hidden=true;$('application').hidden=false;render();
-    $('cohort').addEventListener('change',()=>{state.activeCohort=+$('cohort').value;filter='all';$('search').value='';$('status-filter').value='all';setFilter('all');save();render();});
+    $('cohort').addEventListener('change',()=>{state.activeCohort=+$('cohort').value;filter='all';$('search').value='';$('status-filter').value='all';$('grade-filter').value='all';setFilter('all');save();render();});
     document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b)setFilter(b.dataset.filter);});
     $('category-cards').addEventListener('click',e=>{const b=e.target.closest('[data-category]');if(b){setFilter(b.dataset.category);$('course-section').scrollIntoView({behavior:'smooth',block:'start'});}});
-    $('search').addEventListener('input',()=>renderList());$('status-filter').addEventListener('change',()=>renderList());
+    $('search').addEventListener('input',()=>renderList());$('status-filter').addEventListener('change',()=>renderList());$('grade-filter').addEventListener('change',()=>renderList());
     $('course-list').addEventListener('change',e=>{
       if(!e.target.matches('[data-pass]'))return;
       const id=e.target.dataset.pass,p=current();p.passed=e.target.checked?[...new Set([...p.passed,id])]:p.passed.filter(x=>x!==id);save();render();
@@ -94,7 +92,7 @@ async function init(){
     $('course-list').addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)openEditor(b.dataset.edit);});
     $('missing-courses').addEventListener('click',e=>{
       const b=e.target.closest('[data-find]');if(!b)return;
-      $('search').value='';$('status-filter').value='all';setFilter('all');
+      $('search').value='';$('status-filter').value='all';$('grade-filter').value='all';setFilter('all');
       const row=document.getElementById(`row-${b.dataset.find}`);row?.scrollIntoView({behavior:'smooth',block:'center'});row?.querySelector('input')?.focus({preventScroll:true});
     });
     for(const [id,key] of [['gate-english','english'],['gate-cross','cross']])$(id).addEventListener('change',()=>{current().gates[key]=$(id).checked;save();render();});
@@ -124,9 +122,9 @@ async function init(){
     $('restore-course').addEventListener('click',()=>{delete current().overrides[editing];save();render();$('editor').close();toast('已還原官方設定，保留原通過狀態');});
     $('export-json').addEventListener('click',()=>download(JSON.stringify(state,null,2),`ntutbmweb-backup-${new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})}.json`,'application/json'));
     $('export-csv').addEventListener('click',exportCsv);$('print').addEventListener('click',()=>{
-      const before={filter,search:$('search').value,status:$('status-filter').value};
-      filter='all';$('search').value='';$('status-filter').value='all';renderList();
-      const restore=()=>{filter=before.filter;$('search').value=before.search;$('status-filter').value=before.status;renderList();};
+      const before={filter,search:$('search').value,status:$('status-filter').value,grade:$('grade-filter').value};
+      filter='all';$('search').value='';$('status-filter').value='all';$('grade-filter').value='all';renderList();
+      const restore=()=>{filter=before.filter;$('search').value=before.search;$('status-filter').value=before.status;$('grade-filter').value=before.grade;renderList();};
       window.addEventListener('afterprint',restore,{once:true});window.print();
     });
     $('import-json').addEventListener('click',()=>$('import-file').click());

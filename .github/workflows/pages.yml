@@ -22,7 +22,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           mkdir -p public/data
-          cp index.html styles.css app.js engine.js favicon.svg .nojekyll public/
+          cp index.html styles.css app.js engine.js filters.js favicon.svg .nojekyll public/
           cp data/113.json data/114.json public/data/
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
