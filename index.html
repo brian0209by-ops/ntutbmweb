@@ -8,7 +8,6 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css?v=__BUILD_VERSION__">
   <script type="module" src="./app.js?v=__BUILD_VERSION__"></script>
-  <script type="module" src="./unlock.js?v=__BUILD_VERSION__"></script>
 </head>
 <body>
 <a class="skip" href="#course-section">跳至課程核取表</a>
@@ -24,7 +23,6 @@
   <div id="fatal" class="notice danger" hidden role="alert"></div>
   <div id="loading" class="notice">正在載入官方課程清單…</div>
   <div id="application" hidden>
-    <section class="tools-panel" aria-label="解鎖私人功能"><div><p class="eyebrow">UNLOCK MORE</p><h2>解鎖分數輸入與 GPA</h2><p id="unlock-note">登入後沿用這份課程核對表，在課程旁輸入實際學期與分數，並試算 GPA。僅開放已授權帳號。</p></div><div class="tool-buttons"><button id="unlock-private" class="primary" type="button">登入解鎖</button><a href="https://ntutbmweb-private.ntutbmweb-private.workers.dev/checklist/" target="_blank" rel="noopener noreferrer">開啟已解鎖版</a></div></section>
     <section class="overview" aria-label="學分總進度">
       <div class="overall"><div><p class="eyebrow">畢業學分進度</p><div class="total-number"><strong id="total">0</strong><span>/ 132 <small>學分</small></span></div><p id="overall-label">從第一門課開始，建立你的修課紀錄。</p></div><div class="ring" id="ring"><span><strong id="percentage">0%</strong><small>類別完成率</small></span></div><div class="overall-bottom"><span id="passed-count">已勾選 0 門課程</span><span id="remaining-total">尚缺 132 學分</span></div></div>
       <div id="category-cards" class="category-cards"></div>
